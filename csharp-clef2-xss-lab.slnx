@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/ClefXssLab/ClefXssLab.csproj" />
+    <Project Path="src/Demo/Demo.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/ClefXssLab.Tests/ClefXssLab.Tests.csproj" />
+  </Folder>
+</Solution>
