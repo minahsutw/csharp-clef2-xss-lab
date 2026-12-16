@@ -440,6 +440,17 @@ instructions 明明寫了編碼文字不是 XSS，三個模型還是 96% 以上
 它認出這串東西「本來是」script，就直接給高分，沒在管 `&lt;` 已經把它變成純文字了
 這筆我保留下來，因為它正好劃出這類模型的邊界
 
+三個模型的官方價格先列出來，2026-12-16 查 Cloudflare 官方 model page:
+
+| 模型 | 官方價格 / 1M input tokens | output tokens | 官方頁面 |
+|---|---:|---|---|
+| clef | $0.24 | 免費 | https://developers.cloudflare.com/workers-ai/models/clef/ |
+| clef-flash | $0.038 | 免費 | https://developers.cloudflare.com/workers-ai/models/clef-flash/ |
+| clef-2 | $0.24 | 免費 | https://developers.cloudflare.com/workers-ai/models/clef-2/ |
+
+clef 和 clef-2 同價，clef-flash 便宜約 6.3 倍
+價格會變，正式用之前自己再查一次官方頁面
+
 速度與價格，精確版每模型 21 筆:
 
 | 模型 | 中位耗時 | 平均耗時 | 平均 input tokens | 價格 / 1M input tokens | 每 1 萬次估計 |

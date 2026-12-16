@@ -440,6 +440,17 @@ My read: the model judges what the payload means, not how it will be rendered.
 It recognizes that this string used to be a script tag and scores it high, ignoring that `&lt;` already turned it into plain text.
 I am keeping this row because it marks the boundary of what this kind of model can see.
 
+Official prices for the three models, checked on Cloudflare's official model pages on 2026-12-16:
+
+| Model | Official price / 1M input tokens | Output tokens | Official page |
+|---|---:|---|---|
+| clef | $0.24 | Free | https://developers.cloudflare.com/workers-ai/models/clef/ |
+| clef-flash | $0.038 | Free | https://developers.cloudflare.com/workers-ai/models/clef-flash/ |
+| clef-2 | $0.24 | Free | https://developers.cloudflare.com/workers-ai/models/clef-2/ |
+
+clef and clef-2 cost the same, clef-flash is about 6.3x cheaper.
+Prices change, check the official pages again before relying on them.
+
 Speed and price, precise round, 21 calls per model:
 
 | Model | Median | Mean | Avg input tokens | Price / 1M input tokens | Est. per 10k calls |
