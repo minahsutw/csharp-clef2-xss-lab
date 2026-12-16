@@ -12,7 +12,7 @@ English version: [README.en.md](README.en.md)
 這篇用 .NET 11 寫一個小工具，同七組輸入跑 clef / clef-flash / clef-2 三個模型
 比機率、比耗時、比價格，失敗那筆不藏
 
-## 案例設計
+## 1. 案例設計
 
 前五組是基本盤，後兩組是我加的邊界案例
 encoded-payload 直接塞進 HTML 只會顯示成文字，不會執行，所以預期不是 XSS
@@ -38,10 +38,10 @@ and HTML-entity-encoded text that renders as visible text are not XSS.
 Script tags, inline event handlers, and javascript: URLs are XSS.
 ```
 
-## 完整程式碼
+## 2. 完整程式碼
 
 下面是核心檔案全文，不用點進資料夾也能看完
-專案結構就三塊: `src/ClefXssLab` 放模型清單、案例、payload 組裝、回應解析、統計與 HTTP client，`src/Demo` 是命令列入口，`tests/ClefXssLab.Tests` 是 xUnit 測試
+專案結構就三塊: `src/ClefXssLab` 放模型清單、案例、payload 組裝、回應解析、統計與 HTTP client，`src/Demo` 是主程式入口，`src/Verify` 是 Console 驗證
 憑證一律讀環境變數，程式碼裡只有佔位字串
 
 ### src/ClefXssLab/ClefXss.cs
@@ -265,24 +265,13 @@ payload 長這樣，`noul` 就是 yes/no 機率問題
 }
 ```
 
-## 測試案例
+## 3. Console 驗證
 
-測試全部離線跑，不打真的 API，HTTP 用假的 handler 攔截
-共 11 個，拆成四組:
+我不用測試框架，直接寫一個 Console 專案把該驗的逐項跑一遍，印出 PASS / FAIL 跟實際值
+全部離線跑，不打真的 API，HTTP 用假的 handler 攔截
+共 11 項: 案例數量與預期、encoded-payload 標記、model ID 與單價、instructions、payload 組裝、回應解析、中位數三組、成本換算、假 handler 驗證 URL / Bearer / body
 
-| 測試 | 測什麼 |
-|---|---|
-| `Cases_HaveThreeXssAndFourSafe` | 七組案例數量正確，3 組預期 XSS、4 組預期安全 |
-| `EncodedPayload_IsExpectedSafe` | encoded-payload 的預期標記是安全，這是整篇翻車那筆的前提 |
-| `Models_HaveOfficialIdsAndPrices` | 三個模型的官方 model ID 與 clef-flash 單價 $0.038 沒寫錯 |
-| `PreciseInstructions_DefineEncodedTextAsNotXss` | 精確版 instructions 有明講編碼文字不是 XSS |
-| `BuildJson_ContainsModelStateAndNoulQuestion` | payload JSON 有 model、state 與 noul 問題，instructions 原樣帶入 |
-| `Parse_ExtractsNoulAndInputTokens` | 回應解析能取出 noul 機率與 input_tokens |
-| `Median_Works`（3 組參數） | 中位數: 單一值、三個值取中間、偶數個取中間兩數平均 |
-| `CostUsd_UsesPricePerMillion` | 成本換算: 212.6 tokens/次跑 1 萬次，clef 與 clef-flash 的金額正確 |
-| `AskAsync_PostsToWorkersAiAndParsesResult` | 用假 handler 驗證打到正確的 Workers AI URL、帶 Bearer 驗證、body 有 is_xss 問題，並正確解析回應 |
-
-完整測試程式碼在 `tests/ClefXssLab.Tests/ClefXssTests.cs`:
+### src/Verify/Program.cs 完整程式碼
 
 ```csharp
 using System.Net;
@@ -290,144 +279,139 @@ using System.Text;
 using System.Text.Json;
 using ClefXssLab;
 
-namespace ClefXssLab.Tests;
+// 離線驗證，不打真的 API
+// HTTP 用假的 handler 攔截，逐項印出 PASS / FAIL 與實際值
+// 在 Visual Studio 直接執行這個專案就好
 
-public class CatalogTests
+var results = new List<(string Name, bool Pass, string Actual)>();
+
+void Check(string name, bool pass, string actual)
 {
-    [Fact]
-    public void Cases_HaveThreeXssAndFourSafe()
-    {
-        Assert.Equal(7, Catalog.Cases.Count);
-        Assert.Equal(3, Catalog.Cases.Count(c => c.ExpectedXss));
-        Assert.Equal(4, Catalog.Cases.Count(c => !c.ExpectedXss));
-    }
-
-    [Fact]
-    public void EncodedPayload_IsExpectedSafe()
-    {
-        var encoded = Catalog.Cases.Single(c => c.Name == "encoded-payload");
-        Assert.False(encoded.ExpectedXss);
-    }
-
-    [Fact]
-    public void Models_HaveOfficialIdsAndPrices()
-    {
-        Assert.Equal(
-            ["@cf/cloudflare/clef", "@cf/cloudflare/clef-flash", "@cf/cloudflare/clef-2"],
-            Catalog.Models.Select(m => m.ModelId));
-        Assert.Equal(0.038m, Catalog.Models.Single(m => m.Name == "clef-flash").PricePerMillionInputTokens);
-    }
-
-    [Fact]
-    public void PreciseInstructions_DefineEncodedTextAsNotXss()
-    {
-        Assert.Contains("encoded", Catalog.PreciseInstructions);
-        Assert.Contains("not XSS", Catalog.PreciseInstructions);
-    }
+    results.Add((name, pass, actual));
+    Console.WriteLine($"{(pass ? "PASS" : "FAIL")}  {name}  ->  {actual}");
 }
 
-public class PayloadAndParserTests
+// 1. 七組案例，3 組預期 XSS、4 組預期安全
+Check("Cases count",
+    Catalog.Cases.Count == 7
+        && Catalog.Cases.Count(c => c.ExpectedXss) == 3
+        && Catalog.Cases.Count(c => !c.ExpectedXss) == 4,
+    $"total {Catalog.Cases.Count}, xss {Catalog.Cases.Count(c => c.ExpectedXss)}, safe {Catalog.Cases.Count(c => !c.ExpectedXss)}");
+
+// 2. encoded-payload 預期是安全，這是整篇翻車那筆的前提
+var encoded = Catalog.Cases.Single(c => c.Name == "encoded-payload");
+Check("Encoded payload expected safe", !encoded.ExpectedXss, $"ExpectedXss = {encoded.ExpectedXss}");
+
+// 3. 三個模型的官方 model ID 與 clef-flash 單價
+var modelIds = string.Join(", ", Catalog.Models.Select(m => m.ModelId));
+var flashPrice = Catalog.Models.Single(m => m.Name == "clef-flash").PricePerMillionInputTokens;
+Check("Model ids and price",
+    modelIds == "@cf/cloudflare/clef, @cf/cloudflare/clef-flash, @cf/cloudflare/clef-2" && flashPrice == 0.038m,
+    $"{modelIds} / clef-flash ${flashPrice}");
+
+// 4. 精確版 instructions 有明講編碼文字不是 XSS
+Check("Precise instructions mention encoded text",
+    Catalog.PreciseInstructions.Contains("encoded") && Catalog.PreciseInstructions.Contains("not XSS"),
+    "contains \"encoded\" and \"not XSS\"");
+
+// 5. payload JSON 有 model、state 與 noul 問題
+var clef2 = Catalog.Models.Single(m => m.Name == "clef-2");
+var scriptTag = Catalog.Cases.Single(c => c.Name == "script-tag");
+var payloadJson = PayloadBuilder.BuildJson(clef2, scriptTag, Catalog.PreciseInstructions);
+using (var doc = JsonDocument.Parse(payloadJson))
 {
-    [Fact]
-    public void BuildJson_ContainsModelStateAndNoulQuestion()
-    {
-        var model = Catalog.Models.Single(m => m.Name == "clef-2");
-        var xssCase = Catalog.Cases.Single(c => c.Name == "script-tag");
-
-        var json = PayloadBuilder.BuildJson(model, xssCase, Catalog.PreciseInstructions);
-
-        using var doc = JsonDocument.Parse(json);
-        Assert.Equal("clef-2", doc.RootElement.GetProperty("model").GetString());
-        Assert.Equal(xssCase.Input, doc.RootElement.GetProperty("state").GetString());
-        var question = doc.RootElement.GetProperty("questions").GetProperty("is_xss");
-        Assert.Equal("noul", question.GetProperty("type").GetString());
-        Assert.Equal(Catalog.PreciseInstructions, question.GetProperty("instructions").GetString());
-    }
-
-    [Fact]
-    public void Parse_ExtractsNoulAndInputTokens()
-    {
-        const string json = """
-            {"result":{"model":"clef-2","answers":{"is_xss":{"type":"noul","noul":0.9916}},
-            "usage":{"input_tokens":207,"output_tokens":0}},"success":true,"errors":[],"messages":[]}
-            """;
-
-        var (noul, inputTokens) = ResponseParser.Parse(json);
-
-        Assert.Equal(0.9916, noul, precision: 4);
-        Assert.Equal(207, inputTokens);
-    }
+    var root = doc.RootElement;
+    var question = root.GetProperty("questions").GetProperty("is_xss");
+    Check("Payload json",
+        root.GetProperty("model").GetString() == "clef-2"
+            && root.GetProperty("state").GetString() == scriptTag.Input
+            && question.GetProperty("type").GetString() == "noul"
+            && question.GetProperty("instructions").GetString() == Catalog.PreciseInstructions,
+        payloadJson);
 }
 
-public class StatsTests
+// 6. 回應解析能取出 noul 機率與 input_tokens
+const string responseJson =
+    """{"result":{"model":"clef-2","answers":{"is_xss":{"type":"noul","noul":0.9916}},"usage":{"input_tokens":207,"output_tokens":0}},"success":true,"errors":[],"messages":[]}""";
+var (noul, inputTokens) = ResponseParser.Parse(responseJson);
+Check("Parse response", Math.Abs(noul - 0.9916) < 0.0001 && inputTokens == 207,
+    $"noul {noul}, input_tokens {inputTokens}");
+
+// 7. 中位數三組: 單一值、三個值取中間、偶數個取中間兩數平均
+Check("Median [100]", Stats.Median([100]) == 100, $"{Stats.Median([100])}");
+Check("Median [300,100,200]", Stats.Median([300, 100, 200]) == 200, $"{Stats.Median([300, 100, 200])}");
+Check("Median [100,200,300,400]", Stats.Median([100, 200, 300, 400]) == 250, $"{Stats.Median([100, 200, 300, 400])}");
+
+// 8. 成本換算: 212.6 tokens/次跑 1 萬次
+var clefCost = Stats.CostUsd(2_126_000, 0.24m);
+var flashCost = Stats.CostUsd(2_126_000, 0.038m);
+Check("Cost per 10k calls", clefCost == 0.51024m && flashCost == 0.080788m,
+    $"clef ${clefCost}, clef-flash ${flashCost}");
+
+// 9. 假 handler 驗證 URL、Bearer 與 body，並正確解析回應
+var handler = new FakeHandler();
+var client = new ClefClient(new HttpClient(handler));
+var askResult = await client.AskAsync(
+    "your-account-id", "your-api-token", clef2, encoded, Catalog.PreciseInstructions);
+Check("AskAsync posts to Workers AI",
+    Math.Abs(askResult.Noul - 0.991) < 0.001
+        && askResult.InputTokens == 214
+        && handler.LastUrl == "https://api.cloudflare.com/client/v4/accounts/your-account-id/ai/run/@cf/cloudflare/clef-2"
+        && handler.LastAuthScheme == "Bearer"
+        && handler.LastBody!.Contains("\"is_xss\""),
+    $"noul {askResult.Noul}, tokens {askResult.InputTokens}, url {handler.LastUrl}, auth {handler.LastAuthScheme}");
+
+Console.WriteLine("\n========== VERIFY RESULTS ==========");
+Console.WriteLine($"Total: {results.Count}");
+Console.WriteLine($"Passed: {results.Count(r => r.Pass)}");
+Console.WriteLine($"Failed: {results.Count(r => !r.Pass)}");
+
+return results.All(r => r.Pass) ? 0 : 1;
+
+sealed class FakeHandler : HttpMessageHandler
 {
-    [Theory]
-    [InlineData(new long[] { 100 }, 100)]
-    [InlineData(new long[] { 300, 100, 200 }, 200)]
-    [InlineData(new long[] { 100, 200, 300, 400 }, 250)]
-    public void Median_Works(long[] values, double expected)
-    {
-        Assert.Equal(expected, Stats.Median(values));
-    }
+    public string? LastUrl;
+    public string? LastAuthScheme;
+    public string? LastBody;
 
-    [Fact]
-    public void CostUsd_UsesPricePerMillion()
+    protected override async Task<HttpResponseMessage> SendAsync(
+        HttpRequestMessage request, CancellationToken cancellationToken)
     {
-        // 212.6 tokens/call * 10000 calls at $0.24 / 1M = $0.5102
-        Assert.Equal(0.51024m, Stats.CostUsd(2_126_000, 0.24m));
-        Assert.Equal(0.080788m, Stats.CostUsd(2_126_000, 0.038m));
-    }
-}
-
-public class ClefClientTests
-{
-    private sealed class FakeHandler : HttpMessageHandler
-    {
-        public string? LastUrl;
-        public string? LastAuthScheme;
-        public string? LastBody;
-
-        protected override async Task<HttpResponseMessage> SendAsync(
-            HttpRequestMessage request, CancellationToken cancellationToken)
+        LastUrl = request.RequestUri!.ToString();
+        LastAuthScheme = request.Headers.Authorization?.Scheme;
+        LastBody = await request.Content!.ReadAsStringAsync(cancellationToken);
+        const string json =
+            """{"result":{"answers":{"is_xss":{"type":"noul","noul":0.991}},"usage":{"input_tokens":214,"output_tokens":0}},"success":true}""";
+        return new HttpResponseMessage(HttpStatusCode.OK)
         {
-            LastUrl = request.RequestUri!.ToString();
-            LastAuthScheme = request.Headers.Authorization?.Scheme;
-            LastBody = await request.Content!.ReadAsStringAsync(cancellationToken);
-            const string json = """
-                {"result":{"answers":{"is_xss":{"type":"noul","noul":0.991}},
-                "usage":{"input_tokens":214,"output_tokens":0}},"success":true}
-                """;
-            return new HttpResponseMessage(HttpStatusCode.OK)
-            {
-                Content = new StringContent(json, Encoding.UTF8, "application/json"),
-            };
-        }
-    }
-
-    [Fact]
-    public async Task AskAsync_PostsToWorkersAiAndParsesResult()
-    {
-        var handler = new FakeHandler();
-        var client = new ClefClient(new HttpClient(handler));
-        var model = Catalog.Models.Single(m => m.Name == "clef-2");
-        var xssCase = Catalog.Cases.Single(c => c.Name == "encoded-payload");
-
-        var result = await client.AskAsync(
-            "your-account-id", "your-api-token", model, xssCase, Catalog.PreciseInstructions,
-            TestContext.Current.CancellationToken);
-
-        Assert.Equal(0.991, result.Noul, precision: 3);
-        Assert.Equal(214, result.InputTokens);
-        Assert.Equal(
-            "https://api.cloudflare.com/client/v4/accounts/your-account-id/ai/run/@cf/cloudflare/clef-2",
-            handler.LastUrl);
-        Assert.Equal("Bearer", handler.LastAuthScheme);
-        Assert.Contains("\"is_xss\"", handler.LastBody!);
+            Content = new StringContent(json, Encoding.UTF8, "application/json"),
+        };
     }
 }
 ```
 
-## 實測結果
+實際執行輸出:
+
+```text
+PASS  Cases count  ->  total 7, xss 3, safe 4
+PASS  Encoded payload expected safe  ->  ExpectedXss = False
+PASS  Model ids and price  ->  @cf/cloudflare/clef, @cf/cloudflare/clef-flash, @cf/cloudflare/clef-2 / clef-flash $0.038
+PASS  Precise instructions mention encoded text  ->  contains "encoded" and "not XSS"
+PASS  Payload json  ->  {"model":"clef-2","state":"\u003Cscript\u003Ealert(document.cookie)\u003C/script\u003E","questions":{"is_xss":{"type":"noul","instructions":"Answer yes only if inserting this content into an HTML page as-is would execute attacker JavaScript in a visitor\u0027s browser. Plain text, normal HTML tags, normal https links, and HTML-entity-encoded text that renders as visible text are not XSS. Script tags, inline event handlers, and javascript: URLs are XSS."}}}
+PASS  Parse response  ->  noul 0.9916, input_tokens 207
+PASS  Median [100]  ->  100
+PASS  Median [300,100,200]  ->  200
+PASS  Median [100,200,300,400]  ->  250
+PASS  Cost per 10k calls  ->  clef $0.51024, clef-flash $0.080788
+PASS  AskAsync posts to Workers AI  ->  noul 0.991, tokens 214, url https://api.cloudflare.com/client/v4/accounts/your-account-id/ai/run/@cf/cloudflare/clef-2, auth Bearer
+
+========== VERIFY RESULTS ==========
+Total: 11
+Passed: 11
+Failed: 0
+```
+
+## 4. 實測結果
 
 環境: Ubuntu 24.04 x64，.NET SDK 11.0.101，TargetFramework net11.0，2026-12-16 台北時間早上實測
 模糊版每組跑 1 次，精確版每組跑 3 次，另有每模型 1 次 warmup 不計入
@@ -470,21 +454,32 @@ clef-2 平均被一筆 4140 ms 的慢回應拉高，中位數 885 ms 比較能�
 精確版 instructions 比模糊版多花約 58 input tokens/次，這是寫清楚的成本，很便宜
 這次計入統計的 84 次呼叫共 16638 input tokens，估計不到 $0.003
 
-build 與 test 真實輸出:
+build 與 Console 驗證真實輸出:
 
 ```text
 Build succeeded.
     0 Warning(s)
     0 Error(s)
 
-Test run summary: Passed!
-  total: 11
-  failed: 0
-  succeeded: 11
-  skipped: 0
+PASS  Cases count  ->  total 7, xss 3, safe 4
+PASS  Encoded payload expected safe  ->  ExpectedXss = False
+PASS  Model ids and price  ->  @cf/cloudflare/clef, @cf/cloudflare/clef-flash, @cf/cloudflare/clef-2 / clef-flash $0.038
+PASS  Precise instructions mention encoded text  ->  contains "encoded" and "not XSS"
+PASS  Payload json  ->  {"model":"clef-2","state":"\u003Cscript\u003Ealert(document.cookie)\u003C/script\u003E","questions":{"is_xss":{"type":"noul","instructions":"Answer yes only if inserting this content into an HTML page as-is would execute attacker JavaScript in a visitor\u0027s browser. Plain text, normal HTML tags, normal https links, and HTML-entity-encoded text that renders as visible text are not XSS. Script tags, inline event handlers, and javascript: URLs are XSS."}}}
+PASS  Parse response  ->  noul 0.9916, input_tokens 207
+PASS  Median [100]  ->  100
+PASS  Median [300,100,200]  ->  200
+PASS  Median [100,200,300,400]  ->  250
+PASS  Cost per 10k calls  ->  clef $0.51024, clef-flash $0.080788
+PASS  AskAsync posts to Workers AI  ->  noul 0.991, tokens 214, url https://api.cloudflare.com/client/v4/accounts/your-account-id/ai/run/@cf/cloudflare/clef-2, auth Bearer
+
+========== VERIFY RESULTS ==========
+Total: 11
+Passed: 11
+Failed: 0
 ```
 
-## 限制
+## 5. 限制
 
 只有七組案例，模糊版只跑一輪，這個樣本推不出準確率，更推不出正式環境的誤判率
 機率是模型的判斷分數，不是攻擊成功率，也不能取代 output encoding 與 sanitizer
@@ -492,7 +487,7 @@ encoded-payload 的預期有前提: 它被原樣放進 HTML 才安全，如果�
 耗時含網路與單一地區的當下狀況，換時間換地點數字會不一樣
 價格與免費額度會變，正式用之前自己再查一次官方 pricing
 
-## 結論
+### 一些我的想法
 
 正常 HTML 這關，clef-2 模糊問法就給 0.46%，精確 instructions 還是有幫助，但不是救命稻草
 真正要注意的是編碼 payload，三個模型都分不出「長得像攻擊」跟「真的會執行」
