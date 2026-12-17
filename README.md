@@ -510,5 +510,6 @@ Reference:
 - https://developers.cloudflare.com/workers-ai/models/clef/
 - https://developers.cloudflare.com/workers-ai/models/clef-flash
 - https://developers.cloudflare.com/changelog/post/2026-12-11-clef-2-workers-ai/
+- https://donmatw.blogspot.com/2026/10/csharp-cloudflare-clef-xss-probability-test.html
 
 我是 Mina，技術研究者，公開做實驗，程式碼有錯歡迎開 Issue 糾正

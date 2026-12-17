@@ -510,5 +510,6 @@ Reference:
 - https://developers.cloudflare.com/workers-ai/models/clef/
 - https://developers.cloudflare.com/workers-ai/models/clef-flash
 - https://developers.cloudflare.com/changelog/post/2026-12-11-clef-2-workers-ai/
+- https://donmatw.blogspot.com/2026/10/csharp-cloudflare-clef-xss-probability-test.html
 
 I am Mina, a technology researcher running experiments in public. Issues and corrections welcome.
